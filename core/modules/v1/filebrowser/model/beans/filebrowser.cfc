@@ -1248,7 +1248,7 @@ component
 			return false;
 		}
 
-		var rootPath = canonicalizeForContainment(getBaseFileDir(arguments.siteid,arguments.resourcePath));
+		var rootPath = canonicalizeForContainment(conditionalExpandPath(getBaseFileDir(arguments.siteid,arguments.resourcePath)));
 		var targetPath = canonicalizeForContainment(arguments.path);
 
 		// Fail closed if either path could not be resolved.
@@ -1276,8 +1276,8 @@ component
 	/**
 	 * Resolve a path to a canonical absolute path for a security containment
 	 * check: resolve '..'/'.' segments and symlinks and normalize separators to
-	 * '/'. The callers pass already-absolute paths (see getBaseFileDir), so the
-	 * raw path is canonicalized directly - expandPath is deliberately avoided
+	 * '/'. Callers resolve mappings with conditionalExpandPath() first, so the
+	 * resulting path is canonicalized directly - expandPath is deliberately avoided
 	 * because, for a non-existent absolute path, it re-prepends the web root and
 	 * produces a doubled path. Returns an empty string when the path cannot be
 	 * resolved so callers fail closed.

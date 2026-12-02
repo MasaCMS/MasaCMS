@@ -232,6 +232,66 @@ component extends="testbox.system.BaseSpec"{
 
 		});
 
+		['Site_Files', 'Application_Root'].each(function(resourcePath){
+			describe("filebrowser mapped root - " & resourcePath, function(){
+				var fb = application.serviceFactory.getBean('$').init('default').getBean('filebrowser');
+
+				beforeEach(function(){
+					var mapping = resourcePath == 'Site_Files'
+						? settingsManager.getSite(ownerSiteID).getIncludePath()
+						: '/murawrm';
+					variables.mappedRoot = fb.conditionalExpandPath(mapping);
+				});
+
+				it("allows the resolved root and descendants", function(){
+					expect(fb.isPathLegal(resourcePath, mappedRoot, ownerSiteID)).toBeTrue();
+					expect(fb.isPathLegal(resourcePath, mappedRoot & '/sub/probe.txt', ownerSiteID)).toBeTrue();
+				});
+
+				it("rejects traversal outside the resolved root", function(){
+					expect(fb.isPathLegal(resourcePath, mappedRoot & '/../probe.txt', ownerSiteID)).toBeFalse();
+					expect(fb.isPathLegal(resourcePath, mappedRoot & '/../../../../etc/passwd', ownerSiteID)).toBeFalse();
+				});
+
+				it("rejects a sibling whose name starts with the resolved root", function(){
+					expect(fb.isPathLegal(resourcePath, mappedRoot & '-evil/probe.txt', ownerSiteID)).toBeFalse();
+				});
+
+				it("browses the root with settings", function(){
+					var hadRB = structKeyExists(session, 'rb');
+					param name="session.rb" default="en_US";
+					try {
+						var response = fb.browse(
+							siteid=ownerSiteID,
+							directory='',
+							resourcePath=resourcePath,
+							settings=1
+						);
+
+						expect(response.success).toBeTrue();
+						expect(response.dne).toBeFalse();
+						expect(response.directory).toBe('');
+						expect(response.items).toBeArray();
+						expect(response.settings).toBeStruct();
+					} finally {
+						if(!hadRB){
+							structDelete(session, 'rb');
+						}
+					}
+				});
+
+				it("denies access without super-user membership", function(){
+					var restore = session.mura.memberships;
+					session.mura.memberships = '';
+					try {
+						expect(fb.isPathLegal(resourcePath, mappedRoot, ownerSiteID)).toBeFalse();
+					} finally {
+						session.mura.memberships = restore;
+					}
+				});
+			});
+		});
+
 		describe("filebrowser.isPathLegal() - User_Assets path-traversal protection", function(){
 
 			var fb = application.serviceFactory.getBean('$').init('default').getBean('filebrowser');
