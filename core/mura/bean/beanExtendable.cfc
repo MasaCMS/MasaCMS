@@ -236,6 +236,10 @@ component extends="mura.bean.bean" output="false" hint="This provides functional
 	public function setValue(required string property, propertyValue="") output=false {
 		var extData =structNew();
 		var i = "";
+		// Bulk setters are not properties; see isBulkSetterName() in mura.bean.bean.
+		if ( isBulkSetterName(arguments.property) ) {
+			return this;
+		}
 		if ( isSimpleValue(arguments.propertyValue) ) {
 			arguments.propertyValue=trim(arguments.propertyValue);
 		}
