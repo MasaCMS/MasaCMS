@@ -29,7 +29,9 @@
 * suite renders the display objects through $.dspObject() with
 * feedManager.getRemoteFeedData() swapped for a recording stub, so it asserts
 * that no fetch happens without needing outbound network access, and it fails
-* if the guard is ever removed from the feed module.
+* if the guard is ever removed from the feed module. It also renders a saved
+* remote feed with nested trust-state in the params: the stored URL and auth
+* type must be the ones fetched, and presentation params must still apply.
 *
 * The authorized case uses an 'S2' (super user) membership, which getModulePerm
 * short-circuits without a database lookup; the unauthenticated case pins
@@ -49,21 +51,50 @@ component extends="testbox.system.BaseSpec" {
 		param name="session.mura" default={};
 		param name="session.mura.memberships" default="";
 		variables.originalMemberships = session.mura.memberships;
+
+		// A saved remote feed, as an admin would configure it.
+		variables.savedFeedURL = 'http://ssrf.invalid/saved-remote-feed.xml';
+		variables.savedFeed = application.serviceFactory.getBean('feed');
+		variables.savedFeed.set({
+			siteid = 'default',
+			name = 'Remote feed params spec ' & left(createUUID(), 8),
+			type = 'remote',
+			channelLink = variables.savedFeedURL,
+			authtype = 'DEFAULT',
+			isActive = 1,
+			maxItems = 5
+		}).save();
+		variables.savedFeedID = variables.savedFeed.getFeedID();
 	}
 
 	function afterAll() {
 		session.mura.memberships = variables.originalMemberships;
+		application.serviceFactory.getBean('feed').loadBy(feedID = variables.savedFeedID, siteid = 'default').delete();
 	}
 
 	// Replace the remote fetch on the feedManager singleton with a stub that
 	// records the requested URL instead of making an HTTP request.
 	private void function stubRemoteFetch() {
 		request.ssrfFetchedURLs = [];
+		request.ssrfFetchCalls = [];
 		variables.originalGetRemoteFeedData = feedManager.getRemoteFeedData;
 		feedManager.getRemoteFeedData = function(feedURL) {
 			arrayAppend(request.ssrfFetchedURLs, arguments.feedURL);
+			arrayAppend(request.ssrfFetchCalls, {
+				feedURL = arguments.feedURL,
+				maxItems = structKeyExists(arguments, 'maxItems') ? arguments.maxItems : '',
+				authtype = structKeyExists(arguments, 'authtype') ? arguments.authtype : ''
+			});
 			return {maxItems = 0};
 		};
+	}
+
+	// Render a saved feed by its id, as object=feed does for a placed feed.
+	private string function renderFeed(required string objectid, required any params) {
+		var $ = application.serviceFactory.getBean('$').init('default');
+		$.event('contentBean', $.getBean('content').loadBy(filename=''));
+		$.event('r', {perm = 'none', restrict = 0, allow = 1});
+		return $.dspObject(object='feed', objectid=arguments.objectid, params=arguments.params, cacheKey=createUUID());
 	}
 
 	private void function restoreRemoteFetch() {
@@ -389,6 +420,62 @@ component extends="testbox.system.BaseSpec" {
 					renderObject('collection', remoteFeedPayload('http://ssrf.invalid/admin-preview.xml'));
 
 					expect(request.ssrfFetchedURLs).toBe(['http://ssrf.invalid/admin-preview.xml']);
+				});
+
+			});
+
+			describe("saved remote feed, unauthenticated caller", function() {
+
+				beforeEach(function() {
+					session.mura.memberships = '';
+				});
+
+				it("fetches the stored URL with the stored auth type when allValues tries to replace them", function() {
+					renderFeed(savedFeedID, serializeJSON(nestedFeedPayload('allValues', 'http://ssrf.invalid/saved-allvalues.xml')));
+
+					expect(arrayLen(request.ssrfFetchCalls)).toBe(1, "the saved feed must still render");
+					expect(request.ssrfFetchCalls[1].feedURL).toBe(savedFeedURL);
+					expect(request.ssrfFetchCalls[1].authtype).toBe('DEFAULT');
+				});
+
+				it("fetches the stored URL with the stored auth type when addedObjectValues tries to replace them", function() {
+					renderFeed(savedFeedID, serializeJSON(nestedFeedPayload('addedObjectValues', 'http://ssrf.invalid/saved-addedobjectvalues.xml')));
+
+					expect(arrayLen(request.ssrfFetchCalls)).toBe(1, "the saved feed must still render");
+					expect(request.ssrfFetchCalls[1].feedURL).toBe(savedFeedURL);
+					expect(request.ssrfFetchCalls[1].authtype).toBe('DEFAULT');
+				});
+
+				it("still applies presentation params from the request (control)", function() {
+					renderFeed(savedFeedID, serializeJSON({maxItems = 3, displaySummaries = false}));
+
+					expect(arrayLen(request.ssrfFetchCalls)).toBe(1);
+					expect(request.ssrfFetchCalls[1].feedURL).toBe(savedFeedURL);
+					expect(request.ssrfFetchCalls[1].maxItems).toBe(3, "maxItems from the request must still apply");
+				});
+
+				it("fetches the stored URL when no params are sent (control)", function() {
+					renderFeed(savedFeedID, {});
+
+					expect(arrayLen(request.ssrfFetchCalls)).toBe(1);
+					expect(request.ssrfFetchCalls[1].feedURL).toBe(savedFeedURL);
+					expect(request.ssrfFetchCalls[1].maxItems).toBe(5);
+				});
+
+			});
+
+			describe("saved remote feed, authorized caller (control)", function() {
+
+				beforeEach(function() {
+					session.mura.memberships = 'S2';
+				});
+
+				it("applies presentation params", function() {
+					renderFeed(savedFeedID, serializeJSON({maxItems = 2}));
+
+					expect(arrayLen(request.ssrfFetchCalls)).toBe(1);
+					expect(request.ssrfFetchCalls[1].feedURL).toBe(savedFeedURL);
+					expect(request.ssrfFetchCalls[1].maxItems).toBe(2);
 				});
 
 			});
