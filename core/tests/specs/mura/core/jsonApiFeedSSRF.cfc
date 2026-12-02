@@ -15,6 +15,16 @@
 * replaces an earlier object-name-based filter, which was bypassable via
 * object=collection and via JSON-string params.
 *
+* The filter only sees the top level of the params. A nested struct under the
+* key allValues or addedObjectValues used to reach bean.setAllValues() or
+* bean.setAddedObjectValues() through setValue(), and those wrote the protected
+* fields into the bean after the filter had run. Two things now close that:
+*
+*  - setValue() no longer dispatches to the bulk setters, on any bean.
+*  - feedManager.setRemoteFeedParams() applies the params and then puts the
+*    feed's trust-state back to what it was, so the remote fetch never depends
+*    on the filter knowing every route into the bean.
+*
 * The unit suite exercises filterRemoteFeedParams() directly. The integration
 * suite renders the display objects through $.dspObject() with
 * feedManager.getRemoteFeedData() swapped for a recording stub, so it asserts
@@ -97,9 +107,156 @@ component extends="testbox.system.BaseSpec" {
 		};
 	}
 
+	// The same trust-state, hidden one level down under a bulk-setter key.
+	private struct function nestedFeedPayload(required string bulkSetterKey, required string channelLink) {
+		var payload = {sourcetype = 'remotefeed', maxitems = 2};
+		payload[arguments.bulkSetterKey] = {
+			type = 'remote',
+			isNew = 0,
+			isActive = 1,
+			authtype = 'NTLM',
+			channelLink = arguments.channelLink
+		};
+		return payload;
+	}
+
+	private struct function feedTrustState(required any feed) {
+		var instance = arguments.feed.getAllValues();
+		return {
+			channelLink = instance.channelLink,
+			type = instance.type,
+			isNew = instance.isNew,
+			isActive = instance.isActive,
+			authtype = instance.authtype
+		};
+	}
+
 	/*********************************** BDD SUITES ***********************************/
 
 	function run() {
+
+		describe("bean bulk setters are not reachable as properties", function() {
+
+			it("ignores allValues when a feed bean is populated from a struct", function() {
+				var feed = application.serviceFactory.getBean('feed');
+				var before = feedTrustState(feed);
+
+				feed.set(nestedFeedPayload('allValues', 'http://ssrf.invalid/bean-allvalues.xml'));
+
+				expect(feedTrustState(feed)).toBe(before, "a nested allValues struct must not be written into the bean");
+				expect(feed.getMaxItems()).toBe(2, "sibling params must still be applied");
+			});
+
+			it("ignores addedObjectValues when a feed bean is populated from a struct", function() {
+				var feed = application.serviceFactory.getBean('feed');
+				var before = feedTrustState(feed);
+
+				feed.set(nestedFeedPayload('addedObjectValues', 'http://ssrf.invalid/bean-addedobjectvalues.xml'));
+
+				expect(feedTrustState(feed)).toBe(before, "a nested addedObjectValues struct must not be written into the bean");
+			});
+
+			it("ignores the bulk-setter keys whatever their letter case", function() {
+				var feed = application.serviceFactory.getBean('feed');
+				var before = feedTrustState(feed);
+
+				feed.set(nestedFeedPayload('ALLVALUES', 'http://ssrf.invalid/bean-upper.xml'));
+				feed.setValue('AddedObjectValues', {channelLink = 'http://ssrf.invalid/bean-mixed.xml', type = 'remote'});
+
+				expect(feedTrustState(feed)).toBe(before);
+			});
+
+			it("ignores them on beans that use the extendable setValue", function() {
+				var content = application.serviceFactory.getBean('content');
+				var before = content.getValue('filename');
+
+				content.set({allValues = {filename = 'injected-by-allvalues'}});
+				content.set({addedObjectValues = {filename = 'injected-by-addedobjectvalues'}});
+
+				expect(content.getValue('filename')).toBe(before);
+			});
+
+			it("still lets code call the bulk setters directly", function() {
+				var feed = application.serviceFactory.getBean('feed');
+
+				feed.setAllValues({channelLink = 'http://direct.invalid/all-values.xml'});
+				expect(feed.getAllValues().channelLink).toBe('http://direct.invalid/all-values.xml');
+
+				feed.setAddedObjectValues({name = 'set through setAddedObjectValues'});
+				expect(feed.getName()).toBe('set through setAddedObjectValues');
+			});
+
+		});
+
+		describe("feedManager.setRemoteFeedParams (trust-state check at the sink)", function() {
+
+			describe("unauthenticated caller", function() {
+
+				beforeEach(function() {
+					session.mura.memberships = '';
+				});
+
+				it("applies presentation params and returns the filtered params", function() {
+					var feed = application.serviceFactory.getBean('feed');
+					var result = feedManager.setRemoteFeedParams(feed, attackerFeedParams(), 'default');
+
+					expect(feed.getMaxItems()).toBe(1);
+					expect(structKeyExists(result,'displaySummaries')).toBeTrue();
+					expect(structKeyExists(result,'channelLink')).toBeFalse();
+				});
+
+				it("leaves the trust-state untouched for nested bulk-setter params", function() {
+					var feed = application.serviceFactory.getBean('feed');
+					var before = feedTrustState(feed);
+
+					feedManager.setRemoteFeedParams(feed, nestedFeedPayload('allValues', 'http://ssrf.invalid/sink-allvalues.xml'), 'default');
+					feedManager.setRemoteFeedParams(feed, nestedFeedPayload('addedObjectValues', 'http://ssrf.invalid/sink-addedobjectvalues.xml'), 'default');
+
+					expect(feedTrustState(feed)).toBe(before);
+				});
+
+				it("puts the trust-state back even when a route the filter does not know writes it", function() {
+					var feed = application.serviceFactory.getBean('feed');
+					var before = feedTrustState(feed);
+
+					// Stand in for an unknown route: populating the bean rewrites its whole
+					// instance, which is what setAllValues() did before it was unreachable.
+					feed.set = function() {
+						feed.setAllValues({
+							channelLink = 'http://ssrf.invalid/unknown-route.xml',
+							type = 'remote',
+							isNew = 0,
+							isActive = 1,
+							authtype = 'NTLM'
+						});
+						return feed;
+					};
+
+					feedManager.setRemoteFeedParams(feed, {maxItems = 1}, 'default');
+
+					expect(feedTrustState(feed)).toBe(before, "the remote source must not change for a caller without the Feeds permission");
+				});
+
+			});
+
+			describe("authorized caller (holds Feeds module permission)", function() {
+
+				beforeEach(function() {
+					session.mura.memberships = 'S2';
+				});
+
+				it("applies caller-supplied trust-state so the admin preview flow still works", function() {
+					var feed = application.serviceFactory.getBean('feed');
+
+					feedManager.setRemoteFeedParams(feed, attackerFeedParams(), 'default');
+
+					expect(feed.getAllValues().channelLink).toBe('http://host.docker.internal:19090/method-param.xml');
+					expect(feed.getAllValues().type).toBe('remote');
+				});
+
+			});
+
+		});
 
 		describe("feedManager.filterRemoteFeedParams (remote feed SSRF guard)", function() {
 
@@ -197,6 +354,27 @@ component extends="testbox.system.BaseSpec" {
 					renderObject('collection', params);
 
 					expect(request.ssrfFetchedURLs).toBeEmpty("an escaped sourcetype must not bypass the guard");
+				});
+
+				it("does not fetch for object=feed with the trust-state nested under allValues", function() {
+					renderObject('feed', nestedFeedPayload('allValues', 'http://ssrf.invalid/feed-allvalues.xml'));
+					renderObject('feed', serializeJSON(nestedFeedPayload('allValues', 'http://ssrf.invalid/feed-allvalues-json.xml')));
+
+					expect(request.ssrfFetchedURLs).toBeEmpty("a nested allValues struct must not reach the remote fetch");
+				});
+
+				it("does not fetch for object=feed with the trust-state nested under addedObjectValues", function() {
+					renderObject('feed', nestedFeedPayload('addedObjectValues', 'http://ssrf.invalid/feed-addedobjectvalues.xml'));
+					renderObject('feed', serializeJSON(nestedFeedPayload('addedObjectValues', 'http://ssrf.invalid/feed-addedobjectvalues-json.xml')));
+
+					expect(request.ssrfFetchedURLs).toBeEmpty("a nested addedObjectValues struct must not reach the remote fetch");
+				});
+
+				it("does not fetch for object=collection with nested trust-state", function() {
+					renderObject('collection', nestedFeedPayload('allValues', 'http://ssrf.invalid/collection-allvalues.xml'));
+					renderObject('collection', serializeJSON(nestedFeedPayload('addedObjectValues', 'http://ssrf.invalid/collection-addedobjectvalues-json.xml')));
+
+					expect(request.ssrfFetchedURLs).toBeEmpty("object=collection must not reach the remote fetch through nested params");
 				});
 
 			});
