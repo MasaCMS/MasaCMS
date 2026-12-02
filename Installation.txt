@@ -7,6 +7,7 @@ INSTALLATION
 Installing Masa CMS couldn't be easier. Follow the instructions below and you'll be up and running in minutes.
 
 1. Create an empty database (e.g., dbMasaCMS).
+  1. NOTE: MySQL/MariaDB databases do not need to be named "masadb". For Docker installations, configure MURA_DATABASE or the database in MURA_DBCONNECTIONSTRING and point MURA_DATASOURCE at that connection. Automatic setup checks the connected database, even if another database on the server already contains Masa CMS tables.
 
 2. Copy the contents of the Masa CMS .zip file into your webroot (the directory where your site will live).
   1. NOTE: Do NOT place the files into a directory named "mura" since this is already used as a ColdFusion mapping and may cause issues.
