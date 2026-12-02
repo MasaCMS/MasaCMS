@@ -58,7 +58,7 @@
 			}
 
 		} else if(request.muraSysEnv.MURA_DBTYPE == 'mysql') { 
-			if(!queryExecute("SELECT table_name FROM information_schema.tables WHERE table_schema = 'masadb' AND lower(table_name)='tcontent'",[],{datasource:getSystemEnvironmentSetting('MURA_DATASOURCE')}).recordcount) {
+			if(!queryExecute("SELECT table_name FROM information_schema.tables WHERE table_schema = database() AND lower(table_name)='tcontent'",[],{datasource:getSystemEnvironmentSetting('MURA_DATASOURCE')}).recordcount) {
 				activateSetup = true;
 			}
 		} else {
