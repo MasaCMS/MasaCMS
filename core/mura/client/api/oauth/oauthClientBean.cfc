@@ -25,6 +25,11 @@ component extends="mura.bean.beanORM" entityName='oauthClient' table="toauthclie
         var token=getBean('oauthToken');
 
         if(!len(arguments.userid)){
+            // Only client_credentials acts as the web service's own Connected Account.
+            // Every other grant type must name the user the token is issued for.
+            if(arguments.granttype != 'client_credentials'){
+                throw(message="A userid is required to generate a #arguments.granttype# token.");
+            }
             arguments.userid=get('userid');
         }
 
