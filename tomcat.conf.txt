@@ -1,0 +1,91 @@
+# Tomcat equivalent of htaccess.txt (Apache) URL rewriting rules
+# Tomcat Rewrite Valve Docs: https://tomcat.apache.org/tomcat-10.1-doc/rewrite.html
+#
+# USAGE:
+# 1. Copy this file to WEB-INF/rewrite.config in your Masa CMS webroot.
+#    Tomcat only reads the rules under that name.
+# 2. Enable the Rewrite Valve by adding this line inside the <Context> element
+#    of your Masa CMS webapp:
+#
+#      <Valve className="org.apache.catalina.valves.rewrite.RewriteValve" />
+#
+#    If conf/server.xml already contains a <Context> element for the webapp
+#    (as the official Lucee Docker images do), add it there: Tomcat then
+#    ignores META-INF/context.xml. Otherwise add it to META-INF/context.xml
+#    in the webroot.
+# 3. Restart Tomcat.
+#
+# Do not paste Apache rules into this file unchanged. The syntax looks the
+# same, but the behaviour differs:
+# - The [PT] flag stops the webapp from starting.
+# - Patterns must match the whole string: use ^.*\.exe$ instead of \.exe
+# - -f and -d need %{SERVLET_PATH}. With %{REQUEST_FILENAME} static files are
+#   no longer served.
+#
+# This file only covers URL rewriting. It assumes your ColdFusion/Lucee engine
+# is mapped to /index.cfm/* in web.xml, for example:
+#
+#      <servlet-mapping>
+#        <servlet-name>CFMLServlet</servlet-name>  (CfmServlet on Adobe CF)
+#        <url-pattern>/index.cfm/*</url-pattern>
+#      </servlet-mapping>
+
+# -------------------------------------------------------------------------------
+# Masa CMS REWRITE OPTIONS
+# -------------------------------------------------------------------------------
+
+# The same rewrite rule applies in either option listed below.
+# However, configuration of the `settings.ini.cfm` file may vary
+# OPTION 1 :: WITHOUT SiteID
+# In /config/settings.ini.cfm, set both siteidinurls and indexfileinurls to 0
+# and reload the Masa CMS application
+# OPTION 2 :: WITH SiteID
+# In /config/settings.ini.cfm, set indexfileinurls to 0
+#
+# NOTE: URLs that contain both the SiteID and index.cfm (/<siteid>/index.cfm/...,
+# used when indexfileinurls is 1) need an extra <url-pattern> in web.xml for
+# each site: <url-pattern>/<siteid>/index.cfm/*</url-pattern>
+
+# Block downloads of executable files (404). This rewrites to the protected
+# WEB-INF directory, because Tomcat's [F] flag logs an error and returns a 500
+# for files that do not exist.
+RewriteRule ^.*\.exe$ /WEB-INF/blocked [L,NC]
+
+# -------------------------------------------------------------------------------
+# OPTIONAL :: Redirect old index.cfm links
+#
+# When switching an existing site from indexfileinurls=1 to 0, this sends a
+# 301 from /index.cfm/<path> (or /<siteid>/index.cfm/<path>) to /<path>
+# (or /<siteid>/<path>), keeping the query string, so old links and search
+# engine results keep working.
+# - Only GET/HEAD requests are redirected, so form POSTs are not broken.
+# - The JSON API (/index.cfm/_api/...) is left alone.
+# - Must stay above the rewrite rule below.
+# -------------------------------------------------------------------------------
+# RewriteCond %{REQUEST_METHOD} ^(GET|HEAD)$
+# RewriteRule ^(/[^/\\]+)?/index\.cfm/(?!/*_api/)[/\\]*(.*)$ $1/$2 [R=301,L]
+
+# -------------------------------------------------------------------------------
+# Rewrite
+#
+# Only nonexistent file or directory paths are rewritten to /index.cfm/...,
+# preserving any query string. Conditions apply to the next RewriteRule only,
+# so both rules below carry their own.
+# The /lucee, /CFIDE and /cf_scripts conditions leave the CFML engine's own
+# virtual paths alone (they do not exist on disk). Add any other servlet paths
+# your setup serves from this webapp.
+# -------------------------------------------------------------------------------
+
+# URLs ending in a slash: Tomcat appends the welcome file (/about/ becomes
+# /about/index.cfm) before this file is read, so strip it off again.
+RewriteCond %{REQUEST_URI} ^.*/$
+RewriteCond %{SERVLET_PATH} !^/(lucee|CFIDE|cf_scripts)(/.*)?$
+RewriteCond %{SERVLET_PATH} !-f
+RewriteCond %{SERVLET_PATH} !-d
+RewriteRule ^/(.*/)?index\.cfm$ /index.cfm/$1 [L,QSA]
+
+# All other URLs
+RewriteCond %{SERVLET_PATH} !^/(lucee|CFIDE|cf_scripts)(/.*)?$
+RewriteCond %{SERVLET_PATH} !-f
+RewriteCond %{SERVLET_PATH} !-d
+RewriteRule ^/(.*)$ /index.cfm/$1 [L,QSA]
