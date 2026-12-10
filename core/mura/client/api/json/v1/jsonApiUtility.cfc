@@ -1449,6 +1449,29 @@ component extends="mura.cfobject" hint="This provides JSON/REST API functionalit
 		}
 	}
 
+	//save() and delete() only work on per-request entity beans: not on singletons or services,
+	//and not on objects that don't extend mura.bean.bean
+	function isEntityBeanName(entityName){
+		var serviceFactory=getServiceFactory();
+
+		if(!serviceFactory.containsBean(arguments.entityName) || serviceFactory.isSingleton(arguments.entityName)){
+			return false;
+		}
+
+		//Compare names instead of using isInstanceOf(), so a bean that extends mura.bean.bean
+		//through another mapping (such as muraWRM.core.mura.bean.bean) also counts
+		var levelObj=getMetaData(serviceFactory.getBean(arguments.entityName));
+
+		while(structKeyExists(levelObj,'extends')){
+			if(reFindNoCase('(^|\.)mura\.bean\.bean$',levelObj.fullname)){
+				return true;
+			}
+			levelObj=levelObj.extends;
+		}
+
+		return false;
+	}
+
 	function doubleCheckEntityMethod(entityName,method,params,throwError=false){
 		//This fires when the entity does exists, but the method doesn't
 		if(isValid('variableName',arguments.method)){
@@ -1916,6 +1939,10 @@ component extends="mura.cfobject" hint="This provides JSON/REST API functionalit
 		if(arguments.entityname=='contentnav'){
 			arguments.entityname='content';
 			$.event('entityname','content');
+		}
+
+		if(!isEntityBeanName(arguments.entityName)){
+			throw(type="invalidParameters");
 		}
 
 		if(listFindNoCase('user,group',arguments.entityName)){
@@ -3279,6 +3306,10 @@ component extends="mura.cfobject" hint="This provides JSON/REST API functionalit
 		if(arguments.entityName=='contentnav'){
 			arguments.entityName='content';
 			$.event('entityName','content');
+		}
+
+		if(!isEntityBeanName(arguments.entityName)){
+			throw(type="invalidParameters");
 		}
 
 		var entity=$.getBean(arguments.entityName);
