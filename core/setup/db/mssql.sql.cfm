@@ -535,7 +535,7 @@ CREATE TABLE [dbo].[tcontentpublicsubmissionapprovals] (
 	[contentid] [char] (35) NOT NULL ,
 	[isApproved] [tinyint] NULL ,
 	[email] [nvarchar] (150) NULL ,
-	[siteid] [varchar] (25) NULL
+	[siteid] [varchar] (25) NOT NULL
 ) ON [PRIMARY]
 GO
 
@@ -782,6 +782,14 @@ ALTER TABLE [dbo].[tusersmemb] WITH NOCHECK ADD
 	(
 		[UserID],
 		[GroupID]
+	)  ON [PRIMARY]
+GO
+
+ALTER TABLE [dbo].[tcontentpublicsubmissionapprovals] WITH NOCHECK ADD
+	CONSTRAINT [PK_tcontentpublicsubmissionapprovals] PRIMARY KEY  CLUSTERED
+	(
+		[contentid],
+		[siteid]
 	)  ON [PRIMARY]
 GO
 
