@@ -527,7 +527,8 @@ CREATE TABLE tcontentpublicsubmissionapprovals (
 	contentid char(35) NOT NULL ,
 	isApproved smallint NULL ,
 	email varchar(150) NULL ,
-	siteid varchar(25) NULL
+	siteid varchar(25) NOT NULL ,
+  CONSTRAINT PK_tcontentpublicsubmissionapprovals PRIMARY KEY (contentid, siteid)
 );
 
 CREATE TABLE tcontenttags (
