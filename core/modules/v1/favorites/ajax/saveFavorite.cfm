@@ -79,15 +79,24 @@ version 2 without this exception.  You may, if you choose, apply this exception 
 <cfparam name="url.rowNumber" default="">
 <cfparam name="url.maxRssItems" default="">
 <cfset $=application.serviceFactory.getBean("MuraScope").init(url.siteID)>
-<cfset favorite = application.favoriteManager.saveFavorite('', url.userID, url.siteid, url.favoriteName, url.favoriteLocation, url.favoritetype, url.columnNumber, url.rowNumber, url.maxRssItems) />
+<!--- A favorite belongs to the current visitor and points at existing content in this site --->
+<cfset userID = $.getPersonalizationID() />
+<cfset contentBean = $.getBean("content").loadBy(contentID=url.favoriteLocation, siteID=url.siteid) />
+<cfif not len(userID) or contentBean.getIsNew() or url.favoritetype neq "internal_content">
+	<cfheader statuscode="403">
+	<cfcontent type="text/plain" reset="true">
+	<cfoutput>Not allowed.</cfoutput>
+	<cfabort>
+</cfif>
+<cfset favorite = application.favoriteManager.saveFavorite('', userID, url.siteid, contentBean.getMenuTitle(), contentBean.getContentID(), 'internal_content', url.columnNumber, url.rowNumber, url.maxRssItems) />
 <cfset contentLink = "" />
 <cfset lid = replace(favorite.getFavoriteID(), "-", "", "ALL") />
-<cfset contentBean = $.getBean("content").loadBy(contentID=favorite.getFavorite()) />
 <cfset contentLink = $.createHref(contentBean.getType(), contentBean.getFilename(), url.siteid, favorite.getfavorite(), '', '', '', '#$.globalConfig('context')#', '#$.globalConfig('stub')#', '', 'false') />
-<cfset contentLink = "<a href='#contentLink#'>#url.favoriteName#</a>" />
+<cfset contentLink = "<a href='#encodeForHTMLAttribute(contentLink)#'>#encodeForHTML(contentBean.getMenuTitle())#</a>" />
 <cfset contentLink = "<a href="""" onClick=""return deleteFavorite('#favorite.getfavoriteID()#', 'favorite#lid#');"" title=""#xmlformat($.rbKey('favorites.removefromfavorites'))#"" class=""remove""></a> " & contentLink />
 <cfset favoriteStruct = structNew() />
-<cfset favoriteStruct.lid = lid />
-<cfset favoriteStruct.link = contentLink />
-<cfset favoriteStruct.favoriteID = favorite.getFavoriteID() />
-<cfoutput>#$.jsonencode(favoriteStruct)#</cfoutput>
+<cfset favoriteStruct["lid"] = lid />
+<cfset favoriteStruct["link"] = contentLink />
+<cfset favoriteStruct["favoriteid"] = favorite.getFavoriteID() />
+<cfcontent type="application/json; charset=utf-8" reset="true">
+<cfoutput>#serializeJSON(favoriteStruct)#</cfoutput>
