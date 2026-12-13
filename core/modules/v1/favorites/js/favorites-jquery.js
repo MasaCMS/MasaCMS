@@ -65,6 +65,7 @@ function saveFavorite(userID, siteID, favoriteName, favoriteLocation, favoriteTy
 		   type: "GET",
 		   url: Mura.corepath + '/modules/v1/favorites/ajax/saveFavorite.cfm',
 		   data: 'userID=' + userID + '&siteid=' + siteID + '&favoriteName=' + favoriteName + '&favoriteLocation=' + favoriteLocation + '&favoriteType=' + favoriteType + '&cacheid=' + Math.random(),
+		   dataType: "json",
 		   success: showSaveFavoriteResponse
 		   });
 	//}
@@ -73,7 +74,7 @@ function saveFavorite(userID, siteID, favoriteName, favoriteLocation, favoriteTy
 
 function showSaveFavoriteResponse(originalRequest)
 {
-	var r = eval( '(' + originalRequest + ')' );
+	var r = originalRequest;
 	var iid = r.lid;
 	var mover=document.createElement("DIV");
 	var li=document.createElement("LI");
