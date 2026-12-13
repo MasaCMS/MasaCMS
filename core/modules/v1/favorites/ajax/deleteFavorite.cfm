@@ -75,7 +75,14 @@ version 2 without this exception.  You may, if you choose, apply this exception 
 --->
 
 <cfsetting enablecfoutputonly="yes">
-<cfset application.favoriteManager.deleteFavorite(URL.favoriteID) />
+<!--- Only the visitor who owns a favorite can delete it --->
+<cfset favorite = application.favoriteManager.readFavorite(URL.favoriteID) />
+<cfif len(favorite.getUserID())>
+	<cfset $=application.serviceFactory.getBean("MuraScope").init(favorite.getSiteID())>
+	<cfif favorite.getUserID() eq $.getPersonalizationID()>
+		<cfset application.favoriteManager.deleteFavorite(favorite.getFavoriteID()) />
+	</cfif>
+</cfif>
 <cfoutput>Your favorite has been removed.</cfoutput>
 
 
