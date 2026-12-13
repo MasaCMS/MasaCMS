@@ -74,4 +74,9 @@ modified version; it is your choice whether to do so, or to make such modified v
 version 2 without this exception.  You may, if you choose, apply this exception to your own modified versions of Mura CMS.
 --->
 
-<cfset application.favoriteManager.deleteRSSFavoriteByUserID(URL.userID, URL.siteID) />
+<!--- Only the current visitor's own RSS favorites can be deleted --->
+<cfset $=application.serviceFactory.getBean("MuraScope").init(URL.siteID)>
+<cfset userID = $.getPersonalizationID() />
+<cfif len(userID)>
+	<cfset application.favoriteManager.deleteRSSFavoriteByUserID(userID, URL.siteID) />
+</cfif>
