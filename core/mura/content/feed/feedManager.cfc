@@ -579,13 +579,58 @@ version 2 without this exception.  You may, if you choose, apply this exception 
 	<cfset var protectedFeedField="">
 	<cfset var filteredParams=structCopy(arguments.params)>
 
-	<cfif not getBean('permUtility').getModulePerm('00000000000000000000000000000000011',arguments.siteid)>
-		<cfloop array="#['channelLink','type','isNew','isActive','authtype','siteid','feedid']#" index="protectedFeedField">
+	<cfif not canSetRemoteFeedState(arguments.siteid)>
+		<cfloop array="#getRemoteFeedStateFields()#" index="protectedFeedField">
 			<cfset structDelete(filteredParams,protectedFeedField)>
 		</cfloop>
 	</cfif>
 
 	<cfreturn filteredParams>
+</cffunction>
+
+<cffunction name="setRemoteFeedParams" returntype="struct" output="false" hint="Populates a feed bean from display-object params and returns the params that were applied. Unless the caller holds the Feeds module permission, the feed's trust-state (see filterRemoteFeedParams) is put back to what it was before the params were applied. The input filter removes the protected fields it can see; this check does not depend on how a value reached the bean, so a route the filter does not know about still cannot point the feed at a caller-supplied URL.">
+	<cfargument name="feedBean" required="true">
+	<cfargument name="params" type="struct" required="true">
+	<cfargument name="siteid" type="string" required="true">
+	<cfset var filteredParams=filterRemoteFeedParams(arguments.params,arguments.siteid)>
+	<cfset var protectedFeedField="">
+	<cfset var trustedState=structNew()>
+	<cfset var instance="">
+
+	<cfif canSetRemoteFeedState(arguments.siteid)>
+		<cfset arguments.feedBean.set(filteredParams)>
+		<cfreturn filteredParams>
+	</cfif>
+
+	<cfset instance=arguments.feedBean.getAllValues()>
+	<cfloop array="#getRemoteFeedStateFields()#" index="protectedFeedField">
+		<cfif structKeyExists(instance,protectedFeedField)>
+			<cfset trustedState[protectedFeedField]=instance[protectedFeedField]>
+		</cfif>
+	</cfloop>
+
+	<cfset arguments.feedBean.set(filteredParams)>
+
+	<!--- Read the instance again: a bulk setter may have replaced the struct, not just its values. --->
+	<cfset instance=arguments.feedBean.getAllValues()>
+	<cfloop array="#getRemoteFeedStateFields()#" index="protectedFeedField">
+		<cfif structKeyExists(trustedState,protectedFeedField)>
+			<cfset instance[protectedFeedField]=trustedState[protectedFeedField]>
+		<cfelse>
+			<cfset structDelete(instance,protectedFeedField)>
+		</cfif>
+	</cfloop>
+
+	<cfreturn filteredParams>
+</cffunction>
+
+<cffunction name="getRemoteFeedStateFields" access="private" returntype="array" output="false" hint="The feed fields that decide whether, and from where, a remote feed is fetched.">
+	<cfreturn ['channelLink','type','isNew','isActive','authtype','siteid','feedid']>
+</cffunction>
+
+<cffunction name="canSetRemoteFeedState" access="private" returntype="boolean" output="false" hint="True when the caller holds the Feeds module permission for the site.">
+	<cfargument name="siteid" type="string" required="true">
+	<cfreturn getBean('permUtility').getModulePerm('00000000000000000000000000000000011',arguments.siteid)>
 </cffunction>
 
 </cfcomponent>

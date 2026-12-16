@@ -414,7 +414,18 @@ component extends="mura.cfobject" output="false" hint="This provides core bean f
 		return this;
 	}
 
+	// setAllValues() and setAddedObjectValues() are bulk setters, not properties. A bean populated
+	// from a struct (request data, display object params) must not reach them by key: they write a
+	// nested struct into the bean without the property setters or any check applied to the outer struct.
+	private boolean function isBulkSetterName(required string property){
+		return listFindNoCase('allValues,addedObjectValues',arguments.property) > 0;
+	}
+
 	function setValue(property,propertyValue=''){
+
+		if(isBulkSetterName(arguments.property)){
+			return this;
+		}
 
 		if(arguments.property != 'value' && isValid('variableName',replace(arguments.property,'.','-')) && isDefined("this.set#arguments.property#")){
 			var tempFunc=this["set#arguments.property#"];
