@@ -652,8 +652,11 @@ component extends="mura.cfobject" output="false" hint="This provides core bean f
 					param name="application.objectMappings.#variables.entityName#.hasOne" default=[];
 					param name="application.objectMappings.#variables.entityName#.displayname" default=getEntityName();
 
-					application.objectMappings[variables.entityName].properties={};
-					application.objectMappings[variables.entityName].primarykey="";
+					// Build properties/primarykey in locals and publish them in one assignment after the loop.
+					// Readers check .properties without the lock, so resetting and filling the shared struct in place
+					// let concurrent callers (e.g. beanORM.init()) read half-built property structs.
+					var builtProps={};
+					var builtPrimaryKey="";
 
 					if(structKeyExists(md,'versioned') && md.versioned){
 						application.objectMappings[variables.entityName].versioned=true;
@@ -823,9 +826,10 @@ component extends="mura.cfobject" output="false" hint="This provides core bean f
 
 					        //writeDump(var=pname,abort=true);
 
-					        if(!structkeyExists(application.objectMappings[variables.entityName].properties,pName)){
-					       	 	application.objectMappings[variables.entityName].properties[pName]=md.properties[i];
-					       	 	prop=application.objectMappings[variables.entityName].properties[pName];
+					        // Fill the local builtProps, not the shared map
+					        if(!structkeyExists(builtProps,pName)){
+					       	 	builtProps[pName]=md.properties[i];
+					       	 	prop=builtProps[pName];
 					       	 	prop.table=application.objectMappings[variables.entityName].table;
 
 					       	 	param name="prop.comparable" default=true;
@@ -846,7 +850,7 @@ component extends="mura.cfobject" output="false" hint="This provides core bean f
 						       	if(prop.fieldtype eq 'id'){
 											setPropAsIDColumn(prop);
 											if(!getIsHistorical() || prop.name !='histid'){
-												application.objectMappings[variables.entityName].primaryKey=prop.name;
+												builtPrimaryKey=prop.name;
 											}
 							      }
 
@@ -1057,6 +1061,10 @@ component extends="mura.cfobject" output="false" hint="This provides core bean f
 					      }
 					    }
 				    }
+
+					// Publish the complete map in one assignment
+					application.objectMappings[variables.entityName].primarykey=builtPrimaryKey;
+					application.objectMappings[variables.entityName].properties=builtProps;
 				}
 			}
 
