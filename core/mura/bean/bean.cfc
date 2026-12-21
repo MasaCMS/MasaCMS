@@ -1122,7 +1122,10 @@ component extends="mura.cfobject" output="false" hint="This provides core bean f
 		} else {
 			arguments.prop.ormtype="char";
 			arguments.prop.datatype="char";
-			arguments.prop.length=35;
+			// An id property can declare a longer column, for values that are not a 35 character UUID.
+			if(!(structKeyExists(arguments.prop,"length") && isNumeric(arguments.prop.length) && arguments.prop.length > 35)){
+				arguments.prop.length=35;
+			}
 		}
 	}
 
