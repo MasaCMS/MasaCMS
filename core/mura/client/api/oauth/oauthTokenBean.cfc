@@ -9,7 +9,9 @@ component extends="mura.bean.beanORM" entityName='oauthToken' table="toauthtoken
 
     function save(){
         if(isValid('uuid',get('token'))){
-            set('token',"000" & hash(encrypt(get('token'),generateSecretKey('AES'))));
+            // MD5 keeps the token at 35 characters, the size of its key column; without an
+            // algorithm ACF hashes with SHA-256 (64 characters) and the token is never saved.
+            set('token',"000" & hash(encrypt(get('token'),generateSecretKey('AES')),'MD5'));
         }
 
         if(!isDate(get('expires'))){
