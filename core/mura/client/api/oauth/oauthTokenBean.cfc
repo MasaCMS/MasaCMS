@@ -1,5 +1,5 @@
 component extends="mura.bean.beanORM" entityName='oauthToken' table="toauthtokens" hint="This provides OAuth Token functionality" {
-    property name="token" fieldtype="id";
+    property name="token" fieldtype="id" length=150;
     property name="granttype" datatype="varchar" default="client_credentials";
     property name="client" fieldtype="many-to-one" cfc="oauthClient" fkcolumn="clientid" required=true;
     property name="user" fieldtype="many-to-one" cfc="user" fkcolumn="userid";
@@ -9,9 +9,9 @@ component extends="mura.bean.beanORM" entityName='oauthToken' table="toauthtoken
 
     function save(){
         if(isValid('uuid',get('token'))){
-            // MD5 keeps the token at 35 characters, the size of its key column; without an
-            // algorithm ACF hashes with SHA-256 (64 characters) and the token is never saved.
-            set('token',"000" & hash(encrypt(get('token'),generateSecretKey('AES')),'MD5'));
+            // The token is an opaque random id. Its key column is 150 characters, enough for the
+            // "000" prefix plus the largest hash the default algorithm can return (SHA-512, 128).
+            set('token',"000" & hash(encrypt(get('token'),generateSecretKey('AES')),getBean('configBean').getDefaultHashAlgorithm()));
         }
 
         if(!isDate(get('expires'))){

@@ -1,6 +1,10 @@
 <cfscript>
   dbUtility.dropTable(table="trazunasettings");
 
+  // toauthtokens.token held a 35 character value; the hash of the default algorithm needs a wider key column.
+  getBean("oauthToken").checkSchema();
+  dbUtility.purgeCache();
+
   // Remember-me tokens: beanORM creates the table and columns. The indexes use raw SQL because
   // dbUtility.addIndex() can't create unique or composite indexes, or choose the index name.
   getBean("rememberMeToken").checkSchema();
