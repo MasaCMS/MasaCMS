@@ -695,11 +695,11 @@ Display Objects
 				: application.configBean.getIndexFileInURLs();
 
 		// REST API requests run without sessions, and ACF throws on any use of the session scope then.
-		if(request.muraSessionManagement && isDefined('url.enableFrontEndTools') && isBoolean(url.enableFrontEndTools)){
+		if(request.muraSessionManagement && structKeyExists(url,'enableFrontEndTools') && isBoolean(url.enableFrontEndTools)){
 			session.enableFrontEndTools = url.enableFrontEndTools;
 		}
 
-		if(request.muraSessionManagement && isDefined('session.enableFrontEndTools') && isBoolean(session.enableFrontEndTools)){
+		if(request.muraSessionManagement && structKeyExists(session,'enableFrontEndTools') && isBoolean(session.enableFrontEndTools)){
 			this.enableFrontEndTools = session.enableFrontEndTools;
 		} else {
 			this.enableFrontEndTools = IsDefined('this.enableFrontEndTools')
