@@ -85,3 +85,5 @@ node_modules/
 # ignore directories beginning with 'demo-' or 'temp-'
 demo-*/
 temp-*/
+# stray archive removed from releases (MASA-494)
+*vue-easycm-master.zip
