@@ -229,6 +229,44 @@ try{
 }
 
 try{
+	// MSSQL and PostgreSQL installs created siteid as nullable without a primary key.
+	// MSSQL refuses a primary key on a nullable column, and both fail on NULL or duplicate rows,
+	// so clean the data and make siteid NOT NULL first (only while the primary key is still missing).
+	if ( listFindNoCase("mssql,postgresql",getDbType())
+		&& !dbUtility.primaryKeyExists('tcontentpublicsubmissionapprovals') ) {
+
+		queryExecute("
+			UPDATE tcontentpublicsubmissionapprovals
+			SET siteid = (SELECT MIN(c.siteid) FROM tcontent c WHERE c.contentid = tcontentpublicsubmissionapprovals.contentid)
+			WHERE siteid IS NULL
+		");
+		queryExecute("DELETE FROM tcontentpublicsubmissionapprovals WHERE siteid IS NULL");
+
+		if ( getDbType() == "mssql" ) {
+			// Keep one row per (contentid, siteid), preferring an approved one
+			queryExecute("
+				WITH dupes AS (
+					SELECT ROW_NUMBER() OVER (PARTITION BY contentid, siteid ORDER BY isApproved DESC) AS rn
+					FROM tcontentpublicsubmissionapprovals
+				)
+				DELETE FROM dupes WHERE rn > 1
+			");
+			// Same type and length as the install script: an indexed column can only change nullability
+			queryExecute("ALTER TABLE tcontentpublicsubmissionapprovals ALTER COLUMN siteid varchar(25) NOT NULL");
+		} else {
+			queryExecute("
+				DELETE FROM tcontentpublicsubmissionapprovals
+				WHERE ctid NOT IN (
+					SELECT DISTINCT ON (contentid, siteid) ctid
+					FROM tcontentpublicsubmissionapprovals
+					ORDER BY contentid, siteid, isApproved DESC NULLS LAST
+				)
+			");
+			queryExecute("ALTER TABLE tcontentpublicsubmissionapprovals ALTER COLUMN siteid SET NOT NULL");
+		}
+		dbUtility.purgeCache();
+	}
+
 	dbUtility.setTable('tcontentpublicsubmissionapprovals')
 		.addPrimaryKey('contentID,siteID');
 } catch(Any e){
