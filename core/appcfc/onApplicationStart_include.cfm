@@ -217,6 +217,14 @@ if ( application.setupComplete ) {
   	fileDelete(expandPath("/mura/content/file/image.cfc"));
   }
 
+	// Stray library archive that shipped in releases through 7.6.3 (MasaCMS/MasaCMS#529)
+	local.strayZip=expandPath("/muraWRM/core/modules/v1/filebrowser/vue-easycm-master.zip");
+	if(fileExists(local.strayZip)){
+		try {
+			fileDelete(local.strayZip);
+		} catch(any e) {}
+	}
+
 	// If 'indexFileInAPI' is not set in the properties and 'indexFileInURLS' == false, then set 'indexFileInAPI' also to false
 	if(!structKeyExists(variables.iniProperties,"indexFileInAPI")
 		&& structKeyExists(variables.iniProperties,"indexFileInURLS")
