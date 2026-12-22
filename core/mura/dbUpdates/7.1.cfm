@@ -251,8 +251,29 @@ try{
 				)
 				DELETE FROM dupes WHERE rn > 1
 			");
-			// Same type and length as the install script: an indexed column can only change nullability
-			queryExecute("ALTER TABLE tcontentpublicsubmissionapprovals ALTER COLUMN siteid varchar(25) NOT NULL");
+			// SQL Server refuses to change the nullability of a column that an index depends on
+			// (error 5074), and the install script put an index on siteid. Drop the indexes on
+			// siteid by their real names, change the column and add the index again, also if the
+			// change fails. Same type and length as the install script.
+			rsSubmissionApprovalIndexes = queryExecute("
+				SELECT DISTINCT i.name
+				FROM sys.indexes i
+				INNER JOIN sys.index_columns ic ON ic.object_id = i.object_id AND ic.index_id = i.index_id
+				INNER JOIN sys.columns c ON c.object_id = ic.object_id AND c.column_id = ic.column_id
+				WHERE i.object_id = OBJECT_ID('tcontentpublicsubmissionapprovals')
+				AND c.name = 'siteid'
+				AND i.is_primary_key = 0
+			");
+			for ( submissionApprovalIndex in rsSubmissionApprovalIndexes ) {
+				queryExecute("DROP INDEX [#submissionApprovalIndex.name#] ON tcontentpublicsubmissionapprovals");
+			}
+			dbUtility.purgeCache();
+			try {
+				queryExecute("ALTER TABLE tcontentpublicsubmissionapprovals ALTER COLUMN siteid varchar(25) NOT NULL");
+			} finally {
+				dbUtility.purgeCache();
+				dbUtility.setTable('tcontentpublicsubmissionapprovals').addIndex('siteID');
+			}
 		} else {
 			queryExecute("
 				DELETE FROM tcontentpublicsubmissionapprovals
@@ -270,7 +291,9 @@ try{
 	dbUtility.setTable('tcontentpublicsubmissionapprovals')
 		.addPrimaryKey('contentID,siteID');
 } catch(Any e){
-	writeLog(serializeJSON(e));
+	// Not serializeJSON(e): on ACF it fails for database exceptions ("Java object tree too complex"),
+	// which hides the real error and aborts the reload.
+	writeLog(text="MASA-491 tcontentpublicsubmissionapprovals primary key: #e.message# #e.detail#", type="error");
 }
 
 try{
