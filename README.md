@@ -11,8 +11,9 @@ Masa CMS supports the following CFML engines:
 * Adobe ColdFusion 2023
 * Adobe ColdFusion 2025
 * Lucee 6.2 (LTS)
-* Lucee 7.0
-* Boxlang 1.13
+* Lucee 7.1
+* Lucee 8.0
+* Boxlang 1.20
 
 ### Supported Database Engines
 
